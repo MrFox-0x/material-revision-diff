@@ -1,6 +1,7 @@
 export function readCsv(source, delimiter) {
   const rows = [];
   let row = [], field = '', state = 'plain';
+  const csvError = message => new Error('CSV record ' + (rows.length + 1) + ': ' + message);
   const endField = () => { row.push(field); field = ''; state = 'plain'; };
   const endRow = () => {
     endField();
@@ -20,13 +21,13 @@ export function readCsv(source, delimiter) {
     else if (char === '\r' || char === '\n') {
       if (char === '\r' && text[i + 1] === '\n') i++;
       endRow();
-    } else if (state === 'closed') throw new Error('Unexpected text after a closing quote.');
+    } else if (state === 'closed') throw csvError('Unexpected text after a closing quote.');
     else if (char === '"') {
-      if (field) throw new Error('Unexpected quote in an unquoted field.');
+      if (field) throw csvError('Unexpected quote in an unquoted field.');
       state = 'quoted';
     } else field += char;
   }
-  if (state === 'quoted') throw new Error('Unclosed quoted field.');
+  if (state === 'quoted') throw csvError('Unclosed quoted field.');
   if (row.length || field || state === 'closed') endRow();
   return rows.filter(({ cells }) => cells.length > 1 || cells[0].trim());
 }
@@ -51,7 +52,7 @@ function formatQuantity(value) {
 export function readMaterials(source, delimiter = ';') {
   const [header, ...rows] = readCsv(source, delimiter);
   if (!header) throw new Error('Missing header.');
-  const names = header.cells.map(cell => cell.trim().toLowerCase());
+  const names = header.cells.map(cell => cell.trim().normalize('NFC').toLowerCase());
   const indices = aliases.map(options => {
     const matches = names.map((name, i) => options.includes(name) ? i : -1).filter(i => i >= 0);
     if (matches.length !== 1) throw new Error('Expected exactly one column for ' + options[0] + '.');
