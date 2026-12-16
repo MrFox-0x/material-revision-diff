@@ -44,3 +44,23 @@ test('runs the distributed example through the command line', () => {
   assert.match(result.stdout, /"P01".*"100";"125";"25"/);
   assert.match(result.stdout, /"P02".*"pcs";"pack";"10";"2";""/);
 });
+
+test('Polish headers accept decomposed accents without changing material IDs or descriptions', () => {
+  const header = 'ID pozycji;Opis;Jednostka;ILOŚĆ'.normalize('NFD');
+  const id = 'Ś1'.normalize('NFD'), description = 'Taśma'.normalize('NFD');
+  const data = readMaterials(header + '\n' + id + ';' + description + ';m;1,20\nŚ1;X;m;3');
+  assert.deepEqual(data.issues, []);
+  assert.equal(data.items.size, 2);
+  assert.equal(data.items.get(id).description, description);
+  assert.equal(data.items.get(id).amount, 1200000000n);
+  assert.throws(() => readMaterials(header + ';ilość'), /exactly one column for quantity/);
+});
+
+test('quote errors identify the CSV record even after a multiline description', () => {
+  const valid = 'A;"Line one\r\nLine two";m;2';
+  for (const [row, expected] of [
+    ['B;"Clip;pcs;1', /CSV record 3: Unclosed/],
+    ['B;Cl"ip;pcs;1', /CSV record 3: Unexpected quote/],
+    ['B;"Clip"x;pcs;1', /CSV record 3: Unexpected text/],
+  ]) assert.throws(() => table(valid, row), expected);
+});
